@@ -23,40 +23,31 @@ Express.js API server for Ezumrah panel (admin) and React Native mobile app.
 ## Installation
 
 1. Clone the repository or navigate to the project directory:
+
 ```bash
 cd api-ezumrah
 ```
 
 2. Install dependencies:
+
 ```bash
 npm install
 ```
 
 3. Configure environment variables:
+
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` file with your database credentials:
-```env
-PORT=7000
-NODE_ENV=development
-DB_HOST=localhost
-DB_PORT=3306
-DB_USER=root
-DB_PASSWORD=your_password
-DB_NAME=ezumrah_db
-JWT_SECRET=your-super-secret-jwt-key
-JWT_EXPIRES_IN=7d
-API_VERSION=v1
-```
-
 4. Run database migrations:
+
 ```bash
 npm run migrate
 ```
 
 This will:
+
 - Create the database if it doesn't exist
 - Create all necessary tables (users, orders, mutawwif, etc.)
 - Insert default admin user (email: `admin@ezumrah.com`, password: `admin123`)
@@ -65,6 +56,7 @@ This will:
 **Note**: Before running migrations, update the admin password hash in `migrations/create_tables.sql` with your desired password.
 
 5. Start the server:
+
 ```bash
 # Development mode with auto-reload
 npm run dev
@@ -80,6 +72,7 @@ The API will be available at `http://localhost:7000`
 ### Authentication
 
 #### Login
+
 ```
 POST /api/v1/auth/login
 Content-Type: application/json
@@ -106,6 +99,7 @@ Response:
 ```
 
 #### Register (Mobile App Users)
+
 ```
 POST /api/v1/auth/register
 Content-Type: application/json
@@ -119,6 +113,7 @@ Content-Type: application/json
 ```
 
 #### Get Profile (Protected)
+
 ```
 GET /api/v1/auth/profile
 Authorization: Bearer <token>
@@ -127,18 +122,21 @@ Authorization: Bearer <token>
 ### Orders (Admin Panel - Requires Admin Role)
 
 #### Get All Orders
+
 ```
 GET /api/v1/orders?status=pending&search=john&page=1&limit=20
 Authorization: Bearer <admin_token>
 ```
 
 #### Get Order by ID
+
 ```
 GET /api/v1/orders/:id
 Authorization: Bearer <admin_token>
 ```
 
 #### Update Order Status
+
 ```
 PATCH /api/v1/orders/:id/status
 Authorization: Bearer <admin_token>
@@ -153,6 +151,7 @@ Content-Type: application/json
 Valid statuses: `pending`, `confirmed`, `in_progress`, `completed`, `cancelled`, `rejected`
 
 #### Reject Order
+
 ```
 PATCH /api/v1/orders/:id/reject
 Authorization: Bearer <admin_token>
@@ -164,6 +163,7 @@ Content-Type: application/json
 ```
 
 #### Get Order Statistics
+
 ```
 GET /api/v1/orders/stats
 Authorization: Bearer <admin_token>
@@ -172,6 +172,7 @@ Authorization: Bearer <admin_token>
 ### Transactions (React Native App)
 
 #### Create Transaction/Order
+
 ```
 POST /api/v1/transactions
 Authorization: Bearer <user_token>
@@ -193,18 +194,21 @@ Content-Type: application/json
 ```
 
 #### Get User's Transactions
+
 ```
 GET /api/v1/transactions?status=pending
 Authorization: Bearer <user_token>
 ```
 
 #### Get Transaction by ID
+
 ```
 GET /api/v1/transactions/:id
 Authorization: Bearer <user_token>
 ```
 
 #### Update Payment Status
+
 ```
 PATCH /api/v1/transactions/:id/payment
 Authorization: Bearer <user_token>
@@ -221,6 +225,7 @@ Valid payment statuses: `pending`, `paid`, `expired`, `failed`
 ## Database Schema
 
 ### Users
+
 - `id`: Primary key
 - `name`: User full name
 - `email`: Unique email address
@@ -230,6 +235,7 @@ Valid payment statuses: `pending`, `paid`, `expired`, `failed`
 - `created_at`, `updated_at`: Timestamps
 
 ### Mutawwif
+
 - `id`: Primary key
 - `name`: Mutawwif name
 - `phone`: Contact phone
@@ -240,6 +246,7 @@ Valid payment statuses: `pending`, `paid`, `expired`, `failed`
 - `is_active`: Active status
 
 ### Orders
+
 - `id`: Primary key
 - `user_id`: Foreign key to users
 - `mutawwif_id`: Foreign key to mutawwif
@@ -265,6 +272,7 @@ Valid payment statuses: `pending`, `paid`, `expired`, `failed`
 ## Default Admin Account
 
 After running migrations:
+
 - **Email**: `admin@ezumrah.com`
 - **Password**: `admin123`
 
@@ -306,6 +314,7 @@ npm run migrate
 2. Use a strong `JWT_SECRET`
 3. Configure proper database credentials
 4. Use process manager like PM2:
+
 ```bash
 pm2 start src/server.js --name api-ezumrah
 ```
@@ -313,19 +322,22 @@ pm2 start src/server.js --name api-ezumrah
 ## Integration
 
 ### Panel Ezumrah
+
 Update the API base URL in panel-ezumrah to point to this API:
+
 ```javascript
-const API_BASE_URL = 'http://localhost:7000/api/v1';
+const API_BASE_URL = "http://localhost:7000/api/v1";
 ```
 
 ### React Native Ezumrah
+
 Update the API base URL in ezumrah React Native app:
+
 ```javascript
-const API_BASE_URL = 'http://localhost:7000/api/v1';
+const API_BASE_URL = "http://localhost:7000/api/v1";
 // Or use your production URL
 ```
 
 ## License
 
 MIT
-
