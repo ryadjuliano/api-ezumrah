@@ -12,6 +12,9 @@ router.get('/status/:order_id', authMiddleware, paymentController.checkPaymentSt
 // Cancel payment (protected route)
 router.post('/cancel/:order_id', authMiddleware, paymentController.cancelPayment);
 
+// Get Bank List from ToyyibPay (protected route)
+router.get('/get-bank', authMiddleware, paymentController.getBank);
+
 // Get Bill Transactions from ToyyibPay (protected route)
 router.post('/get-bill-transactions', authMiddleware, paymentController.getBillTransactions);
 

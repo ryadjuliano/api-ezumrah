@@ -274,39 +274,68 @@ class ToyyibPayService {
      */
     async handleCallback(callbackData) {
         try {
+            // Handle both form data and JSON formats
+            const data = callbackData;
+            
             const {
                 refno,           // Payment reference no
                 status,          // 1=success, 2=pending, 3=fail
                 reason,          // Reason for status
                 billcode,        // Bill code
+                billCode,        // Alternative field name
                 order_id,        // External reference no
+                orderId,         // Alternative field name
+                orderid,         // Alternative field name
                 amount,          // Payment amount
-                transaction_time // Transaction datetime
-            } = callbackData;
+                transaction_time, // Transaction datetime
+                transactionTime  // Alternative field name
+            } = data;
 
-            console.log('📥 ToyyibPay callback received:', {
+            // Normalize field names (handle different formats)
+            const normalizedOrderId = order_id || orderId || orderid;
+            const normalizedBillCode = billcode || billCode;
+            const normalizedTransactionTime = transaction_time || transactionTime;
+
+            console.log('📥 ToyyibPay callback data received:', {
                 refno,
                 status,
-                order_id,
-                amount
+                order_id: normalizedOrderId,
+                billcode: normalizedBillCode,
+                amount,
+                transaction_time: normalizedTransactionTime,
+                reason
             });
 
-            // Map toyyibPay status to our system
-            const paymentStatus = this.mapPaymentStatus(status);
+            // Validate required fields
+            if (!normalizedOrderId) {
+                throw new Error('Order ID is missing from callback data');
+            }
 
-            return {
-                order_id: order_id,
+            if (status === undefined || status === null) {
+                throw new Error('Status is missing from callback data');
+            }
+
+            // Map toyyibPay status to our system
+            const paymentStatus = this.mapPaymentStatus(String(status));
+
+            const processedData = {
+                order_id: normalizedOrderId,
                 payment_status: paymentStatus,
-                transaction_id: refno,
-                bill_code: billcode,
-                amount: parseFloat(amount),
-                transaction_time: transaction_time,
-                status_code: status,
-                reason: reason,
+                transaction_id: refno || null,
+                bill_code: normalizedBillCode || null,
+                amount: amount ? parseFloat(amount) : null,
+                transaction_time: normalizedTransactionTime || new Date().toISOString(),
+                status_code: String(status),
+                reason: reason || null,
                 payment_method: 'toyyibpay'
             };
+
+            console.log('✅ Processed callback data:', processedData);
+
+            return processedData;
         } catch (error) {
             console.error('❌ ToyyibPay handle callback error:', error);
+            console.error('Callback data received:', callbackData);
             throw error;
         }
     }
@@ -344,6 +373,36 @@ class ToyyibPayService {
      */
     parseAmount(amountInRM) {
         return Math.round(parseFloat(amountInRM) * 100);
+    }
+
+    /**
+     * Get Bank List from ToyyibPay
+     * @returns {Promise<Array>} List of available banks
+     */
+    async getBank() {
+        try {
+            const formData = new URLSearchParams();
+            formData.append('userSecretKey', this.userSecretKey);
+
+            console.log('📥 Getting bank list from ToyyibPay...');
+
+            const response = await axios.post(
+                `${this.baseUrl}/index.php/api/getBank`,
+                formData,
+                {
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
+                }
+            );
+
+            console.log('✅ Bank list retrieved:', {
+                count: Array.isArray(response.data) ? response.data.length : 0
+            });
+
+            return response.data;
+        } catch (error) {
+            console.error('❌ ToyyibPay get bank error:', error.response?.data || error.message);
+            throw error;
+        }
     }
 }
 

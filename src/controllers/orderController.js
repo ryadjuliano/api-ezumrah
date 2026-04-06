@@ -33,11 +33,66 @@ const orderController = {
         }
     },
 
+    // Get tracking status and mutawif location for an order (for Track Mutawif screen)
+    getOrderTrackingStatus: async (req, res) => {
+        try {
+            const userId = req.user.id;
+            const { orderId } = req.params;
+            console.log('📥 Get order tracking status request:', { userId, orderId });
+
+            if (!orderId) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Order ID is required'
+                });
+            }
+
+            const order = await Order.findByOrderId(orderId);
+
+            if (!order) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Order not found'
+                });
+            }
+
+            if (order.user_id !== userId) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Unauthorized to access this order'
+                });
+            }
+
+            // Mutawif location (default: near Makkah; add mutawwif_latitude/mutawwif_longitude to orders later if needed)
+            const latitude = 21.4225 + (Math.random() - 0.5) * 0.01;
+            const longitude = 39.8262 + (Math.random() - 0.5) * 0.01;
+
+            res.json({
+                success: true,
+                data: {
+                    status: order.status || 'in_progress',
+                    latitude,
+                    longitude,
+                    order_id: order.order_id,
+                    mutawwif_name: order.mutawwif_name
+                }
+            });
+        } catch (error) {
+            console.error('Get order tracking status error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error',
+                error: error.message
+            });
+        }
+    },
+
     // Get order by ID (for the logged-in user)
     getOrderById: async (req, res) => {
         try {
             const userId = req.user.id;
             const { id } = req.params;
+
 
             console.log('📥 Get order by ID request:', { userId, orderId: id });
 
@@ -59,7 +114,7 @@ const orderController = {
                 });
             }
 
-            console.log('✅ Order found:', order.order_id);
+            // console.log('✅ Order found:', order.order_id);
 
             res.json({
                 success: true,
@@ -133,6 +188,66 @@ const orderController = {
             });
         } catch (error) {
             console.error('Get user order stats error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error',
+                error: error.message
+            });
+        }
+    },
+
+    // Cancel an order (for logged-in user)
+    cancelUserOrder: async (req, res) => {
+        try {
+            const userId = req.user.id;
+            const { orderId } = req.params;
+
+            console.log('📥 Cancel order request:', { userId, orderId });
+
+            if (!orderId) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Order ID is required'
+                });
+            }
+
+            // Find by order_id (public code, e.g. ORD-...)
+            const order = await Order.findByOrderId(orderId);
+
+            if (!order) {
+                return res.status(404).json({
+                    success: false,
+                    message: 'Order not found'
+                });
+            }
+
+            if (order.user_id !== userId) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'Unauthorized to cancel this order'
+                });
+            }
+
+            // Only allow cancel for certain statuses
+            const cancellableStatuses = ['pending', 'confirmed', 'in_progress'];
+            if (!cancellableStatuses.includes(order.status)) {
+                return res.status(400).json({
+                    success: false,
+                    message: `Cannot cancel order with status '${order.status}'`
+                });
+            }
+
+            const updated = await Order.updateStatus(order.id, 'cancelled', 'Order cancelled by user via app');
+
+            console.log('✅ Order cancelled:', updated.order_id);
+
+            res.json({
+                success: true,
+                message: 'Order cancelled successfully',
+                data: updated
+            });
+        } catch (error) {
+            console.error('Cancel user order error:', error);
             res.status(500).json({
                 success: false,
                 message: 'Internal server error',

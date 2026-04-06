@@ -33,6 +33,10 @@ const transactionRoutes = require('./routes/transactions');
 const paymentRoutes = require('./routes/payment');
 const callbackRoutes = require('./routes/callback');
 const identityRoutes = require('./routes/identity');
+const serviceRoutes = require('./routes/services');
+const mutawwifRoutes = require('./routes/mutawwif');
+const serviceUploadRoutes = require('./routes/serviceUploads');
+const userRoutes = require('./routes/users');
 
 app.use(`/api/${API_VERSION}/auth`, authRoutes);
 app.use(`/api/${API_VERSION}/orders`, orderRoutes); // Admin routes
@@ -41,6 +45,10 @@ app.use(`/api/${API_VERSION}/transactions`, transactionRoutes);
 app.use(`/api/${API_VERSION}/payment`, paymentRoutes);
 app.use(`/api/${API_VERSION}/callback`, callbackRoutes);
 app.use(`/api/${API_VERSION}/identity`, identityRoutes);
+app.use(`/api/${API_VERSION}/services`, serviceRoutes);
+app.use(`/api/${API_VERSION}/mutawwif`, mutawwifRoutes);
+app.use(`/api/${API_VERSION}/service-uploads`, serviceUploadRoutes);
+app.use(`/api/${API_VERSION}/users`, userRoutes);
 
 // 404 handler
 app.use((req, res) => {

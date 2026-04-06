@@ -1,7 +1,7 @@
 const pool = require('../config/database');
 
 class Order {
-  // Find order by ID
+  // Find order by ID (database primary key)
   static async findById(id) {
     try {
       const [orders] = await pool.execute(
@@ -29,7 +29,7 @@ class Order {
       // Get order details if any
       const [orderDetails] = await pool.execute(
         'SELECT * FROM order_details WHERE order_id = ?',
-        [id]
+        [order.order_id]
       );
 
       order.order_details = orderDetails;

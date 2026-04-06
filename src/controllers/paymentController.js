@@ -130,8 +130,72 @@ const paymentController = {
 
             // Check status from ToyyibPay using bill code
             let toyyibPayStatus = null;
+            let billTransactions = null;
+            let paymentVerified = false;
+            
             if (order.payment_reference) {
-                toyyibPayStatus = await ToyyibPayService.checkTransactionStatus(order.payment_reference);
+                try {
+                    // Get bill transactions to check payment status
+                    billTransactions = await ToyyibPayService.getBillTransactions(
+                        order.payment_reference,
+                        '1' // Only get successful transactions
+                    );
+                    
+                    // Check if payment is settled
+                    if (billTransactions && Array.isArray(billTransactions) && billTransactions.length > 0) {
+                        const latestTransaction = billTransactions[0];
+                        const isPaid = latestTransaction.billpaymentStatus === '1';
+                        const isSettled = latestTransaction.billpaymentSettlement === 'Settlement Done';
+                        
+                        console.log('📊 Payment verification:', {
+                            bill_code: order.payment_reference,
+                            isPaid,
+                            isSettled,
+                            current_payment_status: order.payment_status,
+                            settlement: latestTransaction.billpaymentSettlement
+                        });
+                        
+                        // If payment is paid and settled but order status is not updated, update it
+                        if (isPaid && isSettled && order.payment_status !== 'paid') {
+                            await Order.update(order.id, {
+                                payment_status: 'paid',
+                                status: 'confirmed',
+                                payment_date: latestTransaction.billPaymentDate 
+                                    ? new Date(latestTransaction.billPaymentDate.replace(/(\d{2})-(\d{2})-(\d{4})/, '$3-$2-$1'))
+                                    : new Date(),
+                                confirmed_at: new Date()
+                            });
+                            
+                            // Refresh order data
+                            const updatedOrder = await Order.findByOrderId(order_id);
+                            order.payment_status = updatedOrder.payment_status;
+                            order.status = updatedOrder.status;
+                            paymentVerified = true;
+                            
+                            console.log('✅ Order updated from bill transactions:', {
+                                order_id,
+                                payment_status: order.payment_status,
+                                status: order.status
+                            });
+                        } else if (isPaid && !isSettled) {
+                            // Payment is paid but not settled yet
+                            if (order.payment_status !== 'pending') {
+                                await Order.update(order.id, {
+                                    payment_status: 'pending',
+                                    status: 'pending'
+                                });
+                                const updatedOrder = await Order.findByOrderId(order_id);
+                                order.payment_status = updatedOrder.payment_status;
+                                order.status = updatedOrder.status;
+                            }
+                        }
+                    }
+                    
+                    // Also get general transaction status
+                    toyyibPayStatus = await ToyyibPayService.checkTransactionStatus(order.payment_reference);
+                } catch (toyyibPayError) {
+                    console.warn('⚠️ Error checking ToyyibPay status:', toyyibPayError);
+                }
             }
 
             res.json({
@@ -140,7 +204,8 @@ const paymentController = {
                     order_id: order.order_id,
                     payment_status: order.payment_status,
                     order_status: order.status,
-                    toyyibpay_status: toyyibPayStatus
+                    toyyibpay_status: toyyibPayStatus,
+                    bill_transactions: billTransactions
                 }
             });
         } catch (error) {
@@ -156,55 +221,129 @@ const paymentController = {
     // Handle ToyyibPay callback webhook
     handleCallback: async (req, res) => {
         try {
-            const callbackData = req.body;
+            // Log raw request data for debugging
+            console.log('📥 Received ToyyibPay callback request:', {
+                body: req.body,
+                query: req.query,
+                headers: req.headers
+            });
 
-            console.log('📥 Received ToyyibPay callback:', callbackData);
+            // ToyyibPay sends data as form data or JSON
+            const callbackData = req.body || req.query;
+
+            if (!callbackData || Object.keys(callbackData).length === 0) {
+                console.error('❌ Empty callback data received');
+                return res.status(400).json({
+                    success: false,
+                    message: 'No callback data received'
+                });
+            }
+
+            console.log('📥 Processing ToyyibPay callback:', callbackData);
 
             // Process callback
             const processedData = await ToyyibPayService.handleCallback(callbackData);
             
-            // Get order
+            console.log('✅ Processed callback data:', processedData);
+
+            // Get order by order_id (external reference)
             const order = await Order.findByOrderId(processedData.order_id);
             
             if (!order) {
-                console.error('Order not found:', processedData.order_id);
-                return res.status(404).json({
+                console.error('❌ Order not found:', processedData.order_id);
+                // Still return success to ToyyibPay to prevent retries
+                return res.status(200).json({
                     success: false,
-                    message: 'Order not found'
+                    message: 'Order not found',
+                    order_id: processedData.order_id
                 });
+            }
+
+            console.log('✅ Order found:', {
+                order_id: order.order_id,
+                current_status: order.status,
+                current_payment_status: order.payment_status
+            });
+
+            // Check bill transactions to verify settlement status
+            let isSettled = false;
+            if (processedData.bill_code) {
+                try {
+                    const billTransactions = await ToyyibPayService.getBillTransactions(
+                        processedData.bill_code,
+                        '1' // Only get successful transactions
+                    );
+                    
+                    if (billTransactions && Array.isArray(billTransactions) && billTransactions.length > 0) {
+                        const latestTransaction = billTransactions[0];
+                        isSettled = latestTransaction.billpaymentSettlement === 'Settlement Done';
+                        console.log('📊 Settlement status:', {
+                            bill_code: processedData.bill_code,
+                            isSettled,
+                            settlement: latestTransaction.billpaymentSettlement
+                        });
+                    }
+                } catch (settlementError) {
+                    console.warn('⚠️ Error checking settlement status:', settlementError);
+                }
             }
 
             // Update order based on payment status
             const updateData = {
                 payment_status: processedData.payment_status,
                 payment_method: 'toyyibpay',
-                payment_date: processedData.transaction_time
+                payment_reference: processedData.bill_code || order.payment_reference
             };
 
-            // If paid, update order status
-            if (processedData.payment_status === 'paid') {
+            // Set payment date if available
+            if (processedData.transaction_time) {
+                updateData.payment_date = new Date(processedData.transaction_time);
+            } else if (processedData.payment_status === 'paid') {
+                updateData.payment_date = new Date();
+            }
+
+            // If paid and settled, update order status
+            if (processedData.payment_status === 'paid' && isSettled) {
                 updateData.status = 'confirmed';
                 updateData.confirmed_at = new Date();
+                console.log('✅ Payment confirmed and settled - order status updated to confirmed');
+            } else if (processedData.payment_status === 'paid' && !isSettled) {
+                // Payment is paid but not settled yet - keep as pending
+                updateData.status = 'pending';
+                console.log('⏳ Payment paid but not settled yet - keeping status as pending');
             } else if (processedData.payment_status === 'failed') {
                 updateData.status = 'cancelled';
             }
 
-            await Order.update(order.id, updateData);
+            // Update order
+            const updatedOrder = await Order.update(order.id, updateData);
 
-            console.log('✅ Order updated:', {
+            console.log('✅ Order updated successfully:', {
                 order_id: processedData.order_id,
-                payment_status: processedData.payment_status
+                payment_status: processedData.payment_status,
+                order_status: updateData.status,
+                transaction_id: processedData.transaction_id
             });
 
-            res.json({
+            // Return success response (ToyyibPay expects 200 status)
+            return res.status(200).json({
                 success: true,
-                message: 'Callback processed successfully'
+                message: 'Callback processed successfully',
+                data: {
+                    order_id: processedData.order_id,
+                    payment_status: processedData.payment_status,
+                    status: updateData.status
+                }
             });
         } catch (error) {
             console.error('❌ Handle callback error:', error);
-            res.status(500).json({
+            console.error('Error stack:', error.stack);
+            
+            // Always return 200 to ToyyibPay to prevent retries
+            // Log error for debugging but don't fail the callback
+            return res.status(200).json({
                 success: false,
-                message: 'Internal server error',
+                message: 'Callback processing error',
                 error: error.message
             });
         }
@@ -251,6 +390,52 @@ const paymentController = {
             });
         } catch (error) {
             console.error('Cancel payment error:', error);
+            res.status(500).json({
+                success: false,
+                message: 'Internal server error',
+                error: error.message
+            });
+        }
+    },
+
+    // Get Bank List from ToyyibPay
+    getBank: async (req, res) => {
+        try {
+            console.log('📥 Getting bank list from ToyyibPay...');
+
+            // Call ToyyibPay service to get bank list
+            const banks = await ToyyibPayService.getBank();
+
+            // Format bank data for response
+            // ToyyibPay API returns: {id, bank, status}
+            const formattedBanks = Array.isArray(banks) 
+                ? banks.map(bank => ({
+                    id: bank.id,
+                    bank_code: bank.id, // Use id as bank_code
+                    bank_name: bank.bank, // Use bank as bank_name
+                    bank: bank.bank,
+                    status: bank.status,
+                    is_active: bank.status === '1', // status '1' means active
+                    // Include original fields for compatibility
+                    ...bank
+                }))
+                : [];
+
+            console.log('✅ Bank list retrieved:', {
+                count: formattedBanks.length,
+                sample: formattedBanks[0]
+            });
+
+            res.json({
+                success: true,
+                message: 'Bank list retrieved successfully',
+                data: {
+                    banks: formattedBanks,
+                    count: formattedBanks.length
+                }
+            });
+        } catch (error) {
+            console.error('❌ Get bank list error:', error);
             res.status(500).json({
                 success: false,
                 message: 'Internal server error',
